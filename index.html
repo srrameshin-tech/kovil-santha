@@ -10,10 +10,11 @@ input,select,textarea{width:100%;box-sizing:border-box;margin:5px 0}
 #add{position:fixed;right:16px;bottom:16px;background:#ffd48a;padding:16px}
 dialog{width:88%;max-width:420px;border:0;border-radius:20px;background:#fff8e7;color:#221a10}dialog button{margin:4px 0;width:100%}label{display:block;padding:6px}label input{width:auto}
 </style>
-<header><b>🛕 கோவில் சந்தா</b><button id="bulk">💬</button><button id="adm">🔐</button></header>
+<header><b>🛕 கோவில் சந்தா</b><button id="cl">☁️</button><button id="bulk">💬</button><button id="adm">🔐</button></header>
 <main><div class="hero">இந்த மாத சந்தா<h1 id="tot"></h1>கடைசி தேதி: 25 ஆம் தேதி</div><div class="row" id="stats"></div>
 <button id="pend" style="width:100%">➤ Pending WhatsApp</button><input id="q" placeholder="பெயர் / Mobile / Family ID தேடுங்கள்..."><div id="list"></div></main>
 <button id="add">➕ குடும்பம் சேர்</button><dialog id="d"></dialog>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
 <script>
 const $=s=>document.querySelector(s),KEY='families',AMT=650;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -23,7 +24,7 @@ const phone=v=>String(v).replace(/\D/g,'').slice(-10);
 let F=[],ok=true;
 try{F=JSON.parse(localStorage.getItem(KEY)||'[]').map(norm)}catch(e){ok=false;console.error(e)}
 function norm(f){return{id:String(f.id||''),name:String(f.name||''),phone:phone(f.phone||''),members:(f.members||[]).map(String),payments:(f.payments||[]).map(p=>({month:String(p.month),amount:+p.amount||0,date:String(p.date||''),type:String(p.type||'Monthly')}))}}
-function save(){if(!ok)return say('பழைய data படிக்க முடியவில்லை. Admin → Restore செய்யுங்கள்');try{const old=localStorage.getItem(KEY);if(old)localStorage.setItem(KEY+'_prev',old);localStorage.setItem(KEY,JSON.stringify(F))}catch(e){console.error(e);say('சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்')}draw()}
+function save(){if(!ok)return say('பழைய data படிக்க முடியவில்லை. Admin → Restore செய்யுங்கள்');if(localStorage.getItem('ks_cloud')&&!(ready&&online)){F=JSON.parse(localStorage.getItem(KEY)||'[]').map(norm);draw();return say('சேமிக்கப்படவில்லை. Internet மற்றும் ☁️ Login சரிபார்த்து மீண்டும் செய்யுங்கள்')}try{push();const old=localStorage.getItem(KEY);if(old)localStorage.setItem(KEY+'_prev',old);localStorage.setItem(KEY,JSON.stringify(F))}catch(e){console.error(e);say('சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்')}draw()}
 const paid=f=>f.payments.find(p=>p.month===month());
 function draw(){const n=F.filter(paid).length,q=$('#q').value.trim().toLowerCase();
 $('#tot').textContent='₹'+F.reduce((s,f)=>s+(paid(f)?.amount||0),0);
@@ -47,5 +48,18 @@ const backup=()=>JSON.stringify({app:'கோவில் சந்தா',versio
 function restore(){box('<p>Backup data-வை இங்கே paste செய்யுங்கள். இப்போதுள்ள data மாறும்.</p><textarea id="r" rows="6"></textarea><p id="err"></p>',{Restore:()=>{try{const x=JSON.parse(val('r')).families;if(!Array.isArray(x))throw 0;F=x.map(norm);ok=true;save()}catch(e){console.error(e);$('#err').textContent='Backup data சரியில்லை';return false}}})}
 function admin(){box('<h3>Admin Panel</h3>',{'Backup Data (copy)':()=>{navigator.clipboard.writeText(backup()).then(()=>say('Backup copy ஆனது ✓')).catch(()=>box(`<textarea rows="8">${esc(backup())}</textarea>`));return false},'Backup file download':()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([backup()]));a.download='kovil-santha-backup.json';a.click()},'Restore Backup':()=>{restore();return false},'Reset Current Month':()=>{box(`<p>${month()} payments எல்லாம் நீக்கவா?</p>`,{Reset:()=>{F.forEach(f=>f.payments=f.payments.filter(p=>p.month!==month()));save()}});return false},'PIN மாற்று':()=>{box('<input id="np" type="password" inputmode="numeric" placeholder="புதிய PIN (4+)">',{Save:()=>{if(val('np').length<4)return false;localStorage.setItem('pin',val('np'))}});return false}})}
 $('#adm').onclick=()=>{const s=localStorage.getItem('pin');box(`<input id="pin" type="password" inputmode="numeric" placeholder="${s?'Admin PIN':'புதிய Admin PIN (4+)'}">`,{OK:()=>{const v=val('pin');if(s?v!==s:v.length<4)return false;if(!s)localStorage.setItem('pin',v);admin();return false}})};
+const CFG={apiKey:'AIzaSyDCE_0Jboj8JO_Ohyou1s_gq1aW8uz5NaQ',authDomain:'kovil-contribution.firebaseapp.com',databaseURL:'https://kovil-contribution-default-rtdb.asia-southeast1.firebasedatabase.app',projectId:'kovil-contribution',appId:'1:28634645704:web:7c937c3a2282be169851fd'};
+let auth,ref,ready=false,online=false,last={};
+const byId=a=>Object.fromEntries(a.map(f=>[f.id,JSON.stringify(f)]));
+function push(){if(!ready)return;const now=byId(F),u={};for(const id in now)if(now[id]!==last[id])u['families/'+id]=JSON.parse(now[id]);for(const id in last)if(!(id in now))u['families/'+id]=null;if(Object.keys(u).length)ref.update(u).catch(e=>{console.error(e);say('Cloud-ல் சேமிக்க முடியவில்லை')})}
+function got_(snap){const v=snap.val();if(!v?.meta){const u={'meta/created':Date.now()};F.forEach(f=>u['families/'+f.id]=f);ref.update(u).catch(e=>{console.error(e);say('Cloud-ல் சேமிக்க முடியவில்லை')});return}
+const list=Object.values(v.families||{}).map(norm).sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true}));
+if(!localStorage.getItem('ks_cloud'))localStorage.setItem('families_before_cloud',JSON.stringify(F));
+last=byId(list);ready=true;ok=true;localStorage.setItem('ks_cloud','1');
+if(JSON.stringify(list)!==JSON.stringify(F)){F=list;$('#d').close();localStorage.setItem(KEY,JSON.stringify(F));draw()}}
+if(window.firebase?.database){const app=firebase.initializeApp(CFG,'kovilSantha');auth=app.auth();const db=app.database();ref=db.ref('kovilSantha');
+db.ref('.info/connected').on('value',s=>online=!!s.val());
+auth.onAuthStateChanged(u=>{ref.off();ready=false;$('#cl').textContent=u?'☁️✓':'☁️';if(u)ref.on('value',got_,e=>{console.error(e);ready=false;$('#cl').textContent='☁️!';say('Cloud அனுமதி இல்லை. Firebase rules சரிபார்க்கவும்')})})}
+$('#cl').onclick=()=>{if(!auth)return say('Internet இணைத்து app-ஐ மீண்டும் திறக்கவும்');const u=auth.currentUser;if(u)return box(`<p>Cloud Login: ${esc(u.email)}</p>`,{Logout:()=>{localStorage.removeItem('ks_cloud');auth.signOut()}});box('<input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password"><p id="err"></p>',{Login:()=>{auth.signInWithEmailAndPassword(val('em'),val('pw')).then(()=>$('#d').close()).catch(e=>{console.error(e);$('#err').textContent='Login ஆகவில்லை. Email, password சரிபார்க்கவும்'});return false}})};
 $('#add').onclick=()=>edit(-1);$('#q').oninput=draw;draw();
 </script></html>
