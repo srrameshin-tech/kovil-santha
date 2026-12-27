@@ -1,0 +1,51 @@
+<!DOCTYPE html><html lang="ta"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#8a5a00"><title>கோவில் சந்தா</title>
+<style>
+body{margin:0;font-family:sans-serif;background:#fff8e7;color:#221a10;padding-bottom:90px}
+header{background:#8a5a00;color:#fff;padding:14px;display:flex;gap:8px;align-items:center}header b{flex:1;font-size:22px}
+main{padding:12px}button,input,select,textarea{font:inherit;border-radius:12px;border:1px solid #bba;padding:10px;background:#fff;color:#221a10}
+input,select,textarea{width:100%;box-sizing:border-box;margin:5px 0}
+.hero{background:linear-gradient(90deg,#ffd54f,#ffb300);border-radius:24px;padding:20px;color:#5a3a00}.hero h1{font-size:44px;margin:8px 0;color:#221a10}
+.row{display:flex;gap:8px;margin:10px 0}.row>*{flex:1;text-align:center}.box{background:#fff;border-radius:18px;padding:10px}.box b{display:block;font-size:24px}
+.card{background:#fff0e6;border-radius:18px;padding:14px;margin:10px 0}.id{background:#000;color:#fff;border-radius:10px;padding:3px 10px}
+#add{position:fixed;right:16px;bottom:16px;background:#ffd48a;padding:16px}
+dialog{width:88%;max-width:420px;border:0;border-radius:20px;background:#fff8e7;color:#221a10}dialog button{margin:4px 0;width:100%}label{display:block;padding:6px}label input{width:auto}
+</style>
+<header><b>🛕 கோவில் சந்தா</b><button id="bulk">💬</button><button id="adm">🔐</button></header>
+<main><div class="hero">இந்த மாத சந்தா<h1 id="tot"></h1>கடைசி தேதி: 25 ஆம் தேதி</div><div class="row" id="stats"></div>
+<button id="pend" style="width:100%">➤ Pending WhatsApp</button><input id="q" placeholder="பெயர் / Mobile / Family ID தேடுங்கள்..."><div id="list"></div></main>
+<button id="add">➕ குடும்பம் சேர்</button><dialog id="d"></dialog>
+<script>
+const $=s=>document.querySelector(s),KEY='families',AMT=650;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const month=()=>new Date().toLocaleString('en-US',{month:'long',year:'numeric'});
+const today=()=>new Date().toLocaleDateString('en-GB');
+const phone=v=>String(v).replace(/\D/g,'').slice(-10);
+let F=[],ok=true;
+try{F=JSON.parse(localStorage.getItem(KEY)||'[]').map(norm)}catch(e){ok=false;console.error(e)}
+function norm(f){return{id:String(f.id||''),name:String(f.name||''),phone:phone(f.phone||''),members:(f.members||[]).map(String),payments:(f.payments||[]).map(p=>({month:String(p.month),amount:+p.amount||0,date:String(p.date||''),type:String(p.type||'Monthly')}))}}
+function save(){if(!ok)return say('பழைய data படிக்க முடியவில்லை. Admin → Restore செய்யுங்கள்');try{const old=localStorage.getItem(KEY);if(old)localStorage.setItem(KEY+'_prev',old);localStorage.setItem(KEY,JSON.stringify(F))}catch(e){console.error(e);say('சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்')}draw()}
+const paid=f=>f.payments.find(p=>p.month===month());
+function draw(){const n=F.filter(paid).length,q=$('#q').value.trim().toLowerCase();
+$('#tot').textContent='₹'+F.reduce((s,f)=>s+(paid(f)?.amount||0),0);
+$('#stats').innerHTML=[[F.length,'மொத்த குடும்பங்கள்'],[n,'Paid'],[F.length-n,'Pending']].map(x=>`<div class="box"><b>${x[0]}</b>${x[1]}</div>`).join('');
+$('#list').innerHTML=F.map((f,i)=>[f,i]).filter(([f])=>(f.name+' '+f.phone+' '+f.id).toLowerCase().includes(q)).map(([f,i])=>`<div class="card"><b>${esc(f.name)}</b><br>${esc(f.phone)}<br>${f.members.length} family member(s)<p><span class="id">Family ID: ${esc(f.id)}</span> ${paid(f)?'✅ PAID ₹'+paid(f).amount:'⏳ PENDING'}</p><div class="row"><button onclick="pay(${i})">${paid(f)?'✏️ Payment':'◯ Payment'}</button><button onclick="hist(${i})">🧾 History</button><button onclick="menu(${i})">⋮</button></div></div>`).join('')||'<p>குடும்பங்கள் எதுவும் இல்லை</p>'}
+function box(html,acts={}){const d=$('#d');d.innerHTML=html;for(const[t,fn]of Object.entries({...acts,Close:()=>{}})){const b=document.createElement('button');b.textContent=t;b.onclick=()=>{if(fn()!==false&&d.dataset.n==n)d.close()};d.append(b)}const n=String(+(d.dataset.n||0)+1);d.dataset.n=n;if(!d.open)d.showModal()}
+const say=t=>box(`<p>${esc(t)}</p>`);
+const val=id=>$('#'+id).value.trim();
+function edit(i){const f=F[i]||{name:'',phone:'',members:[]};box(`<input id="n" placeholder="பெயர்" value="${esc(f.name)}"><input id="p" type="tel" placeholder="WhatsApp Mobile (10 digit)" value="${esc(f.phone)}"><textarea id="m" rows="4" placeholder="உறுப்பினர்கள் (ஒரு வரிக்கு ஒரு பெயர்)">${esc(f.members.join('\n'))}</textarea><p id="err"></p>`,{Save:()=>{const n=val('n'),p=phone(val('p'));if(!n||p.length!==10){$('#err').textContent='பெயரும் 10 digit number-ம் தேவை';return false}if(F.some((x,j)=>j!==i&&x.phone===p)){$('#err').textContent='இந்த WhatsApp number ஏற்கனவே உள்ளது';return false}const data={name:n,phone:p,members:val('m').split('\n').map(s=>s.trim()).filter(Boolean)};if(F[i])Object.assign(F[i],data);else{let k=1;const id=()=>'F'+String(k).padStart(3,'0');while(F.some(x=>x.id===id()))k++;F.push({id:id(),...data,payments:[]})}save()}})}
+function pay(i){const f=F[i],p=paid(f)||{type:'Monthly',amount:AMT,date:today()};box(`<b>${esc(f.name)} - ${month()}</b><select id="t"><option>Monthly</option><option>Custom</option></select><input id="a" type="number" inputmode="decimal" value="${p.amount}"><input id="dt" value="${esc(p.date)}" placeholder="dd/mm/yyyy">`,{[paid(f)?'SAVE CHANGES':'PAID']:()=>{const a=+val('a');if(!(a>0))return false;f.payments=f.payments.filter(x=>x.month!==month()).concat({month:month(),amount:a,date:val('dt')||today(),type:val('t')});save()}});$('#t').value=p.type;$('#t').onchange=e=>$('#a').value=e.target.value==='Monthly'?AMT:''}
+function hist(i){const f=F[i];box(`<h3>${esc(f.name)} - History</h3><b>மொத்தம் ₹${f.payments.reduce((s,p)=>s+p.amount,0)}</b><p>குடும்ப உறுப்பினர்கள்: ${esc(f.members.join(', '))}</p>`+(f.payments.map(p=>`<p>${esc(p.month)}: ₹${p.amount}<br>${esc(p.type)}, ${esc(p.date)}</p>`).reverse().join('')||'<p>Payment history இல்லை</p>'))}
+const wa=(f,t)=>window.open(`https://wa.me/91${f.phone}?text=${encodeURIComponent(t)}`,'_blank');
+const head=f=>`வணக்கம் ${f.name} 🙏\n\nஸ்ரீ வீரமாத்தி அம்மன்\nஸ்ரீ முனியப்பன் திருக்கோயில்\n\n${month()} கோவில் சந்தா: `;
+const due=f=>head(f)+`₹${AMT}\nகடைசி தேதி: 25 ஆம் தேதி\n\nதங்களின் மாத சந்தாவை செலுத்துமாறு அன்புடன் கேட்டுக்கொள்கிறோம்.\n\nநன்றி 🙏\nகோவில் நிர்வாகம்`;
+const got=f=>head(f)+`₹${paid(f).amount}\nசெலுத்திய தேதி: ${paid(f).date}\n\nதங்களின் மாத சந்தா தொகை பெற்றுக்கொள்ளப்பட்டது. ✅\n\nநன்றி 🙏\nகோவில் நிர்வாகம்`;
+function menu(i){const f=F[i],a={'Edit Family':()=>{edit(i);return false},'WhatsApp Reminder':()=>{wa(f,due(f))}};if(paid(f))a['Paid Message 📩']=()=>{wa(f,got(f))};a['Delete Family']=()=>{box(`<p>${esc(f.name)} - ஐ நீக்கவா?</p>`,{'நீக்கு':()=>{F.splice(i,1);save()}});return false};box(`<b>${esc(f.name)}</b>`,a)}
+function send(list,custom){if(!list.length)return say('Pending / select செய்த குடும்பம் இல்லை');const step=k=>box(`<p>${k+1} / ${list.length}: ${esc(list[k].name)}</p>`,{'WhatsApp அனுப்பு':()=>{wa(list[k],custom||due(list[k]));if(k+1<list.length){step(k+1);return false}}});step(0)}
+$('#pend').onclick=()=>send(F.filter(f=>!paid(f)));
+$('#bulk').onclick=()=>{box('<h3>Bulk WhatsApp</h3><textarea id="msg" rows="4" placeholder="Message"></textarea>'+F.map((f,i)=>`<label><input type="checkbox" value="${i}" checked> ${esc(f.name)}</label>`).join(''),{'அனுப்பு':()=>{const t=val('msg'),l=[...document.querySelectorAll('#d :checked')].map(c=>F[c.value]);if(!t)return false;send(l,t);return false}})};
+const backup=()=>JSON.stringify({app:'கோவில் சந்தா',version:1,exportedAt:new Date().toISOString(),families:F});
+function restore(){box('<p>Backup data-வை இங்கே paste செய்யுங்கள். இப்போதுள்ள data மாறும்.</p><textarea id="r" rows="6"></textarea><p id="err"></p>',{Restore:()=>{try{const x=JSON.parse(val('r')).families;if(!Array.isArray(x))throw 0;F=x.map(norm);ok=true;save()}catch(e){console.error(e);$('#err').textContent='Backup data சரியில்லை';return false}}})}
+function admin(){box('<h3>Admin Panel</h3>',{'Backup Data (copy)':()=>{navigator.clipboard.writeText(backup()).then(()=>say('Backup copy ஆனது ✓')).catch(()=>box(`<textarea rows="8">${esc(backup())}</textarea>`));return false},'Backup file download':()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([backup()]));a.download='kovil-santha-backup.json';a.click()},'Restore Backup':()=>{restore();return false},'Reset Current Month':()=>{box(`<p>${month()} payments எல்லாம் நீக்கவா?</p>`,{Reset:()=>{F.forEach(f=>f.payments=f.payments.filter(p=>p.month!==month()));save()}});return false},'PIN மாற்று':()=>{box('<input id="np" type="password" inputmode="numeric" placeholder="புதிய PIN (4+)">',{Save:()=>{if(val('np').length<4)return false;localStorage.setItem('pin',val('np'))}});return false}})}
+$('#adm').onclick=()=>{const s=localStorage.getItem('pin');box(`<input id="pin" type="password" inputmode="numeric" placeholder="${s?'Admin PIN':'புதிய Admin PIN (4+)'}">`,{OK:()=>{const v=val('pin');if(s?v!==s:v.length<4)return false;if(!s)localStorage.setItem('pin',v);admin();return false}})};
+$('#add').onclick=()=>edit(-1);$('#q').oninput=draw;draw();
+</script></html>
