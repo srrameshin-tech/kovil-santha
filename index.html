@@ -24,7 +24,7 @@ const fix=x=>({amt:+x?.amt>0?+x.amt:650,due:+x?.due>=1&&+x.due<=28?+x.due:25,sta
 const fee=f=>f.amt>0?f.amt:S.amt;let X={};try{X=JSON.parse(localStorage.getItem('ks_exp'))||{}}catch(e){console.error(e)}
 let S;try{S=fix(JSON.parse(localStorage.getItem('ks_set')))}catch(e){console.error(e);S=fix()}
 localStorage.setItem('ks_set',JSON.stringify(S));
-function owed(f){const have=new Set(f.payments.map(p=>mkey(p.month))),end=ym(new Date()),o=[];let[y,m]=S.start.split('-').map(Number);for(;;){const k=y+'-'+String(m).padStart(2,'0');if(k>end)return o;if(!have.has(k))o.push(k);if(++m>12){m=1;y++}}}
+function owed(f){const have=new Set(f.payments.map(p=>mkey(p.month))),end=ym(new Date()),o=[];let[y,m]=[S.start,...F.flatMap(x=>x.payments.map(p=>mkey(p.month))).filter(k=>/^\d{4}-\d\d$/.test(k))].sort()[0].split('-').map(Number);for(;;){const k=y+'-'+String(m).padStart(2,'0');if(k>end)return o;if(!have.has(k))o.push(k);if(++m>12){m=1;y++}}}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 $('#mon').value=ym(new Date());
 const month=()=>mname($('#mon').value||ym(new Date()));
@@ -45,7 +45,7 @@ const say=t=>box(`<p>${esc(t)}</p>`);
 const val=id=>$('#'+id).value.trim();
 function edit(i){const f=F[i]||{name:'',phone:'',members:[]};box(`<input id="fa" type="number" placeholder="தனி சந்தா ₹ (காலி = ₹${S.amt})" value="${f.amt||''}"><input id="n" placeholder="பெயர்" value="${esc(f.name)}"><input id="p" type="tel" placeholder="WhatsApp Mobile (10 digit)" value="${esc(f.phone)}"><textarea id="m" rows="4" placeholder="உறுப்பினர்கள் (ஒரு வரிக்கு ஒரு பெயர்)">${esc(f.members.join('\n'))}</textarea><p id="err"></p>`,{Save:()=>{const n=val('n'),p=phone(val('p'));if(!n||p.length!==10){$('#err').textContent='பெயரும் 10 digit number-ம் தேவை';return false}if(F.some((x,j)=>j!==i&&x.phone===p)){$('#err').textContent='இந்த WhatsApp number ஏற்கனவே உள்ளது';return false}const data={amt:+val('fa')>0?+val('fa'):0,name:n,phone:p,members:val('m').split('\n').map(s=>s.trim()).filter(Boolean)};if(F[i])Object.assign(F[i],data);else{let k=1;const id=()=>'F'+String(k).padStart(3,'0');while(F.some(x=>x.id===id()))k++;F.push({id:id(),...data,payments:[]})}save()}})}
 function pay(i){const f=F[i],p=paid(f)||{type:'Monthly',amount:fee(f),date:today()};box(`<b>${esc(f.name)} - ${month()}</b><select id="t"><option>Monthly</option><option>Custom</option></select><input id="a" type="number" inputmode="decimal" value="${p.amount}"><select id="md"><option>Cash</option><option>UPI</option><option>Bank</option></select><input id="by" placeholder="வசூல் செய்தவர் பெயர்" value="${esc(p.by||localStorage.getItem('ks_col')||'')}"><label>செலுத்திய தேதி<input id="dt" type="date" value="${esc(p.date.split('/').reverse().join('-'))}" onclick="try{this.showPicker()}catch(e){console.log(e)}"></label>`,{[paid(f)?'SAVE CHANGES':'PAID']:()=>{const a=+val('a');if(!(a>0))return false;f.payments=f.payments.filter(x=>x.month!==month()).concat({month:month(),amount:a,date:val('dt')?val('dt').split('-').reverse().join('/'):today(),type:val('t'),mode:val('md'),by:val('by')});localStorage.setItem('ks_col',val('by'));save();if(paid(F.find(x=>x.id===f.id)||{payments:[]})){box('<p>Payment பதிவானது ✓</p>',{'ரசீது WhatsApp 📩':()=>{wa(f,got(f))}});return false}}});$('#t').value=p.type;$('#md').value=p.mode||'Cash';$('#t').onchange=e=>$('#a').value=e.target.value==='Monthly'?fee(f):''}
-function hist(i){const f=F[i];box(`<h3>${esc(f.name)} - History</h3><b>மொத்தம் ₹${f.payments.reduce((s,p)=>s+p.amount,0)}</b><p>குடும்ப உறுப்பினர்கள்: ${esc(f.members.join(', '))}</p>`+(f.payments.map(p=>`<p>${esc(p.month)}: ₹${p.amount}<br>${esc(p.type)}, ${esc(p.date)}</p>`).reverse().join('')||'<p>Payment history இல்லை</p>'))}
+function hist(i){const f=F[i];box(`<h3>${esc(f.name)} - History</h3><b>மொத்தம் ₹${f.payments.reduce((s,p)=>s+p.amount,0)}</b><p>குடும்ப உறுப்பினர்கள்: ${esc(f.members.join(', '))}</p>`+([...f.payments].sort((a,b)=>mkey(a.month).localeCompare(mkey(b.month))).map(p=>`<p>${esc(p.month)}: ₹${p.amount}<br>${esc(p.type)}, ${esc(p.date)}</p>`).reverse().join('')||'<p>Payment history இல்லை</p>'))}
 const wa=(f,t)=>window.open(`https://wa.me/91${f.phone}?text=${encodeURIComponent(t)}`,'_blank');
 const head=f=>`வணக்கம் ${f.name} 🙏\n\n${S.name}${S.addr?'\n'+S.addr:''}\n\n${month()} கோவில் சந்தா: `;
 const due=f=>head(f)+`₹${fee(f)}\nகடைசி தேதி: ${S.due} ஆம் தேதி${owed(f).length?`\nமொத்த நிலுவை: ${owed(f).length} மாதம், ₹${owed(f).length*fee(f)}`:''}\n\n${S.tpl}${S.upi?'\nUPI ID: '+S.upi:''}\n\nநன்றி 🙏\nகோவில் நிர்வாகம்`;
@@ -89,7 +89,7 @@ const inP=k=>k.startsWith(per),upto=k=>k.slice(0,per.length)<=per,before=k=>k.sl
 const pays=F.flatMap(f=>f.payments),ex=Object.values(X).sort((a,b)=>a.date.localeCompare(b.date));
 const got=[],due_=[];for(const f of F){const l=f.payments.filter(p=>inP(mkey(p.month)));
 if(l.length)got.push([f,l]);
-const n=year?owed(f).filter(inP).length:(l.length||sel<S.start?0:1);if(n)due_.push([f,n])}
+const n=year?owed(f).filter(inP).length:(l.length?0:1);if(n)due_.push([f,n])}
 const inc=total(got.flatMap(x=>x[1])),pend=due_.reduce((t,[f,n])=>t+n*fee(f),0),mx=ex.filter(v=>inP(v.date)),out=total(mx);
 const open=total(pays.filter(p=>before(mkey(p.month))))-total(ex.filter(v=>before(v.date))),close=total(pays.filter(p=>upto(mkey(p.month))))-total(ex.filter(v=>upto(v.date))),all=total(pays)-total(ex);
 const w=year?'இந்த வருடம்':'இந்த மாதம்',name=f=>`<td>${esc(f.id)} ${esc(f.name)}</td>`;
@@ -99,7 +99,12 @@ $('#rep').innerHTML=`<h2>${esc(S.name)}</h2><h3>கோவில் சந்த�
 +tb('நிலுவை உள்ளவர்கள்',due_.map(([f,n])=>`<tr>${name(f)}<td>${n} மாதம்</td><td>₹${n*fee(f)}</td></tr>`).join(''),pend)
 +tb('செலவுகள்',mx.map(v=>`<tr><td>${esc(v.date)}</td><td>${esc(v.note)}</td><td>₹${+v.amount}</td></tr>`).join(''),out);
 $('#d').close();window.print()}
-function report(){box('<h3>அறிக்கை</h3><p>Print screen-ல் Save as PDF தேர்வு செய்யுங்கள்</p>',{'← Admin':()=>{admin();return false},'மாத அறிக்கை':()=>sheet(false),'வருட அறிக்கை':()=>sheet(true)})}
+function ledger(){const pays=F.flatMap(f=>f.payments),ex=Object.values(X),now=ym(new Date()),keys=[S.start,...pays.map(p=>mkey(p.month)),...ex.map(v=>v.date.slice(0,7))].sort();let k=keys[0],bal=0,A=0,B=0,C=0,rows='';
+const last=keys.at(-1)>now?keys.at(-1):now;
+while(k<=last){const l=pays.filter(p=>mkey(p.month)===k),inc=total(l),out=total(ex.filter(v=>v.date.startsWith(k))),un=k>now?[]:F.filter(f=>!f.payments.some(p=>mkey(p.month)===k)),pd=un.reduce((t,f)=>t+fee(f),0);bal+=inc-out;A+=inc;B+=pd;C+=out;
+rows+=`<tr><td>${mname(k)}</td><td>₹${inc} (${l.length})</td><td>₹${pd} (${un.length})</td><td>₹${out}</td><td>₹${bal}</td></tr>`;let[y,m]=k.split('-').map(Number);if(++m>12){m=1;y++}k=y+'-'+String(m).padStart(2,'0')}
+$('#rep').innerHTML=`<h2>${esc(S.name)}</h2><h3>மாத வாரியான முழு கணக்கு</h3><table><tr><th>மாதம்</th><th>வசூல் (குடும்பம்)</th><th>நிலுவை (குடும்பம்)</th><th>செலவு</th><th>கை இருப்பு</th></tr>${rows}<tr><th>மொத்தம்</th><th>₹${A}</th><th>₹${B}</th><th>₹${C}</th><th>₹${bal}</th></tr></table>`;$('#d').close();window.print()}
+function report(){box('<h3>அறிக்கை</h3><p>Print screen-ல் Save as PDF தேர்வு செய்யுங்கள்</p>',{'← Admin':()=>{admin();return false},'முழு கணக்கு (மாத வாரி)':()=>ledger(),'மாத அறிக்கை':()=>sheet(false),'வருட அறிக்கை':()=>sheet(true)})}
 $('#mon').onchange=draw;
 $('#add').onclick=()=>edit(-1);$('#q').oninput=draw;draw();
 </script></html>
